@@ -13,7 +13,7 @@ from portfolio.model import Problem, State, market, numbers, trade
 from portfolio.output import EVENTS, branches, number, render, scenario
 
 
-def enumerate_all(problem, criterion, alpha, minimum_rule="round"):
+def enumerate_all(problem, criterion, alpha, minimum_rule="trade"):
     """Независимый перебор: без генератора actions, оценок сверху и ускорений."""
     @lru_cache(None)
     def visit(stage, state):
@@ -154,10 +154,11 @@ def test_generator_and_first_stage_certificate():
     p = Problem()
     candidates = list(actions(p, p.initial, 0))
     assert len(candidates) == 1502
+    assert candidates == list(actions(p, p.initial, 0, "round"))
     weights = upper_bounds(p, "bayes", F(1, 2))[0]
     ordered = sorted((score(after, weights), action) for action, after in candidates)[::-1]
     assert ordered[0][1] == (23, 0, 0)
-    assert ordered[5][0] == F("2033.6898432") < solve(p).value
+    assert ordered[5][0] == F("2033.6898432") < solve(p, minimum_rule="round").value < solve(p).value
     for action, after in candidates:
         assert trade(p, p.initial, action) == after
         for j in range(3):
@@ -170,7 +171,7 @@ def test_mandatory_purchase_needs_funding():
         probabilities=(numbers("0.3 0.4 0.3"),),
         rates=((numbers("1 1 1"),) * 3,),
     )
-    result = solve(p)
+    result = solve(p, minimum_rule="trade")
     assert result.value == enumerate_all(p, "bayes", F(1, 2)) == F("7.84")
     assert result.policy[0, p.initial] == (1, -1, -1)
 
@@ -223,6 +224,42 @@ def test_invalid_problem_and_no_strategy():
         solve(minimum_rule="unknown")
 
 
+def test_zero_capital_with_zero_minimums():
+    problem = Problem(
+        initial=State(numbers("0 0 0"), F(0)),
+        packets=(1, 1, 1), fees=numbers("0 0 0"), minimums=numbers("0 0 0"),
+        probabilities=(numbers("0.3 0.4 0.3"),),
+        rates=((numbers("1 1 1"),) * 3,),
+    )
+    result = solve(problem)
+    assert result.value == 0
+    assert result.policy[0, problem.initial] == (0, 0, 0)
+
+
+def test_single_asset_and_all_capital_in_one_asset():
+    problem = Problem(
+        initial=State(numbers("10 0 0"), F(0)),
+        packets=(1, 1, 1), fees=numbers("0 0 0"), minimums=numbers("0 0 0"),
+        probabilities=(numbers("0.3 0.4 0.3"),),
+        rates=((numbers("1 1 1"),) * 3,),
+    )
+    assert solve(problem).value == 10
+
+
+def test_zero_return_and_multiple_optimal_controls():
+    problem = Problem(
+        initial=State(numbers("10 10 10"), F(5)),
+        packets=(1, 1, 1), fees=numbers("0 0 0"), minimums=numbers("0 0 0"),
+        probabilities=(numbers("0.3 0.4 0.3"),),
+        rates=((numbers("1 1 1"),) * 3,),
+    )
+    result = solve(problem)
+    chosen = result.policy[0, problem.initial]
+    alternate = trade(problem, problem.initial, (1, 0, 0))
+    assert result.value == 35
+    assert trade(problem, problem.initial, chosen).capital == alternate.capital == result.value
+
+
 def test_exact_evaluation_and_rounding_only_in_output():
     assert evaluate([F(1), F(2), F(2)], numbers("0.6 0.3 0.1"), "laplace", F(1, 2)) == F(5, 3)
     assert number(F(1, 3), 4) == "0.3333"
@@ -230,7 +267,7 @@ def test_exact_evaluation_and_rounding_only_in_output():
 
 def test_cli_and_demonstration(capsys):
     from main import main
-    assert main(["--brief", "--scenario", "благоприятный", "негативный", "нейтральный"]) == 0
+    assert main(["--brief", "--minimum-rule", "round", "--scenario", "благоприятный", "негативный", "нейтральный"]) == 0
     text = capsys.readouterr().out
     assert "133.70388380" in text
     assert "Правило минимумов: round" in text
@@ -242,7 +279,7 @@ def test_cli_and_demonstration(capsys):
 
 def test_cli_trade_rule(capsys):
     from main import main
-    assert main(["--brief", "--minimum-rule", "trade"]) == 0
+    assert main(["--brief"]) == 0
     text = capsys.readouterr().out
     assert "Правило минимумов: trade" in text
     assert "133.98888380" in text
@@ -254,10 +291,25 @@ def test_cli_trade_rule(capsys):
 
 @pytest.fixture(scope="module")
 def bayes_result():
-    return solve()
+    return solve(minimum_rule="round")
 
 
 def test_named_histories_and_report_trajectory(bayes_result):
+    assert EVENTS == ("благоприятный", "нейтральный", "негативный")
+    trade_result = solve(minimum_rule="trade")
+    t_nodes, t_leaves = branches(trade_result)
+    assert t_nodes[0][0] == ()
+    assert {h for h, _, _ in t_leaves} == set(product(EVENTS, repeat=3))
+    t_history = ("благоприятный", "негативный", "нейтральный")
+    _, t_final, t_prob = next(leaf for leaf in t_leaves if leaf[0] == t_history)
+    assert t_final == State(numbers("48.3 799.92 432.28"), F(720))
+    assert t_prob == F("0.12")
+    t_text = scenario(trade_result, t_history)
+    assert "благоприятный -> негативный -> нейтральный" in t_text
+    assert t_text.count("До сделки") == t_text.count("После сделки") == 3
+    assert "Доход на этой траектории: 100.50" in t_text
+
+    # Альтернативный вариант (round)
     assert EVENTS == ("благоприятный", "нейтральный", "негативный")
     nodes, leaves = branches(bayes_result)
     assert nodes[0][0] == ()

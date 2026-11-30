@@ -8,6 +8,8 @@
 
 /lab4/docs/*
 !/lab4/docs/img/
+!/lab4/docs/report.pdf
+!/lab4/docs/report.docx
 /lab4/**/__pycache__/
 /lab4/*.pdf
 /lab4/*.docx

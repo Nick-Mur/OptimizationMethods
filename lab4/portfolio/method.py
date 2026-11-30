@@ -32,7 +32,7 @@ def evaluate(values, probabilities, criterion, alpha):
     return alpha * max(values) + (1 - alpha) * min(values)
 
 
-def required_holdings(problem, stage, minimum_rule="round"):
+def required_holdings(problem, stage, minimum_rule="trade"):
     """Порог после сделки по выбранному правилу проверки минимумов."""
     if minimum_rule == "trade":
         return problem.minimums
@@ -45,7 +45,7 @@ def lower_actions(problem, state, required):
     return tuple(-((x - m) // q) for x, m, q in zip(state.assets, required, problem.packets))
 
 
-def actions(problem, state, stage, minimum_rule="round"):
+def actions(problem, state, stage, minimum_rule="trade"):
     """Все допустимые покупки/продажи; продажи можно выполнить перед покупками."""
     required = required_holdings(problem, stage, minimum_rule)
     lower = lower_actions(problem, state, required)
@@ -96,7 +96,7 @@ def score(state, weights):
     return weights[0] * state.cash + sum(w * x for w, x in zip(weights[1:], state.assets))
 
 
-def solve(problem=Problem(), criterion="bayes", alpha=Fraction(1, 2), minimum_rule="round"):
+def solve(problem=Problem(), criterion="bayes", alpha=Fraction(1, 2), minimum_rule="trade"):
     if criterion not in CRITERIA:
         raise ValueError("Неизвестный критерий")
     if minimum_rule not in MINIMUM_RULES:

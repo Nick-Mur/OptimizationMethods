@@ -14,8 +14,8 @@ def main(argv=None):
     parser.add_argument("--criterion", choices=CRITERIA,
                         default="bayes", help="критерий (по умолчанию — Байеса)")
     parser.add_argument("--alpha", default="0.5", help="вес оптимизма Гурвица, от 0 до 1")
-    parser.add_argument("--minimum-rule", choices=MINIMUM_RULES, default="round",
-                        help="trade — минимумы только после сделки; round — также после рынка (по умолчанию)")
+    parser.add_argument("--minimum-rule", choices=MINIMUM_RULES, default="trade",
+                        help="trade — минимумы только после сделки (по умолчанию); round — также после рынка")
     parser.add_argument("--brief", action="store_true", help="не печатать дерево стратегии")
     parser.add_argument("--scenario", nargs=3, choices=EVENTS,
                         help="показать сделки и состояния для трёх заданных исходов рынка")
